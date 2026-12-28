@@ -8,9 +8,9 @@ import { basename, dirname, extname, join } from "node:path";
 
 import type { Media } from "./probe";
 import { ffmpeg, fileUrl, run } from "./process";
-import { formatTime, parseTime, type Range } from "./time";
+import { formatTime, parseTime } from "./time";
+import { type Cue, dtwPreset, whisperCues } from "./whisper-cues";
 
-export type Cue = Range & { text: string };
 export type Transcript = { source: string; cues: Cue[] };
 export type TranscriptSource = "auto" | "subtitles" | "whisper";
 
@@ -29,8 +29,8 @@ const DEFAULT_MODEL = join(CACHE_DIR, "models", "ggml-large-v3-turbo-q5_0.bin");
 const MODEL_URL =
   "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin";
 
-// Short segments give usable cut points.
-const MAX_SEGMENT_CHARS = "80";
+// Longest stretch of speech in which all words of a query count as one match.
+const MATCH_SECONDS = 15;
 
 type Extractor = {
   /** Shown to the model, and part of the cache key. */
@@ -111,10 +111,12 @@ async function transcribe(
       { signal },
     );
     onProgress?.("Transcribing");
+    // Default word times are often a second off. Alignment (DTW) fixes that, without flash attention.
+    const preset = dtwPreset(basename(model));
     await run(
       "whisper-cli",
-      ["-m", model, "-f", audio, "-l", "auto", "-ml", MAX_SEGMENT_CHARS, "-sow",
-        "-oj", "-of", result, "-pp"],
+      ["-m", model, "-f", audio, "-l", "auto", ...(preset ? ["-dtw", preset, "-nfa"] : []),
+        "-ojf", "-of", result, "-pp"],
       {
         signal,
         onStderr: (text) => {
@@ -124,13 +126,7 @@ async function transcribe(
       },
     );
     const { transcription } = JSON.parse(await readFile(`${result}.json`, "utf8"));
-    return transcription
-      .map((segment: any) => ({
-        start: segment.offsets.from / 1000,
-        end: segment.offsets.to / 1000,
-        text: segment.text.trim(),
-      }))
-      .filter((cue: Cue) => cue.text);
+    return whisperCues(transcription);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -147,7 +143,7 @@ async function whisperExtractor(media: Media): Promise<Extractor> {
         "Or set CLIPPER_WHISPER_MODEL to another ggml model.",
     );
   return {
-    name: `whisper ${basename(model)}`,
+    name: `whisper ${basename(model)}, ${dtwPreset(basename(model)) ? "word" : "rough"} times`,
     dependsOn: [media.path],
     extract: async (options) =>
       (await transcribe(media, model, options)).map((cue) => ({
@@ -192,28 +188,33 @@ function words(text: string): string[] {
   return text.toLowerCase().normalize("NFKC").replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** Returns groups of cues around each place where all words of *query* occur within two neighbouring cues. */
+/** Returns groups of cues around each place where all words of *query* are spoken close together. */
 export function search(cues: Cue[], query: string): Cue[][] {
-  const wanted = words(query);
+  const wanted = [...new Set(words(query))];
   if (wanted.length === 0) throw new Error("The query holds no words.");
   const spoken = cues.map((cue) => new Set(words(cue.text)));
+
+  // Last cue of the shortest match that starts at cue *from*, if any.
+  const matchEnd = (from: number): number | undefined => {
+    const missing = new Set(wanted);
+    for (let i = from; i < cues.length; i++) {
+      if (i > from && cues[i]!.end - cues[from]!.start > MATCH_SECONDS) return undefined;
+      for (const word of spoken[i]!) missing.delete(word);
+      if (missing.size === 0) return i;
+    }
+    return undefined;
+  };
+
   const spans: { from: number; to: number }[] = [];
-  const add = (from: number, to: number) => {
+  cues.forEach((_, i) => {
+    const end = matchEnd(i);
+    // When the next cue matches as early, this one adds nothing.
+    if (end === undefined || (end > i && matchEnd(i + 1) === end)) return;
     // One cue of context on each side; touching spans become one.
-    const span = { from: Math.max(0, from - 1), to: Math.min(cues.length - 1, to + 1) };
+    const span = { from: Math.max(0, i - 1), to: Math.min(cues.length - 1, end + 1) };
     const previous = spans.at(-1);
     if (previous && span.from <= previous.to + 1) previous.to = Math.max(previous.to, span.to);
     else spans.push(span);
-  };
-  spoken.forEach((here, i) => {
-    const next = spoken[i + 1];
-    if (wanted.every((word) => here.has(word))) add(i, i);
-    else if (
-      next &&
-      !wanted.every((word) => next.has(word)) &&
-      wanted.every((word) => here.has(word) || next.has(word))
-    )
-      add(i, i + 1);
   });
   return spans.map(({ from, to }) => cues.slice(from, to + 1));
 }

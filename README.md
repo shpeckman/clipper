@@ -45,5 +45,5 @@ To use another ggml model, set `CLIPPER_WHISPER_MODEL` to its path.
 
 - Frames and transcript text go to the model you use in Pi. Transcription itself runs on this machine.
 - Viewing frames needs a model that takes images.
-- Whisper's times can be off by a second or more, so check speech cuts.
+- Whisper's times are usually within half a second. Models other than the standard sizes (tiny to large-v3-turbo) can be a second or more off.
 - Transcripts are cached in `~/.cache/clipper/transcripts`; delete the folder to redo them.
