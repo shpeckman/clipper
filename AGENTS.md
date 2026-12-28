@@ -8,3 +8,4 @@
   - For those formats ffmpeg counts from the start of the tracks it reads, not of the file: `lead` in `pi/lib/probe.ts`.
   - `-t` before `-i` counts from the first decoded frame: use it as an output option.
 - Times reach the model in milliseconds and come back that way, up to half a millisecond after the frame they name. `ROUNDING_SECONDS` in `pi/lib/seek.ts` makes up for it; test new timing code at 30 fps, as 25 fps frame times are whole milliseconds.
+- Whisper: `-ml` and the default `offsets` put words up to seconds away from where they are spoken (on a real speech 125 of 399 fell in silence, against 8 with `-dtw`). `pi/lib/whisper-cues.ts` builds cues from `t_dtw`.

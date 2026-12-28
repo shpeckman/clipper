@@ -14,6 +14,7 @@ const { contactSheets, evenTimes, gridFor, lastFrameTime, sceneTimes, thin } = a
 const { probe } = await import("../lib/probe");
 const { ffmpeg } = await import("../lib/process");
 const { formatTime, parseTime, resolveRange } = await import("../lib/time");
+const { dtwPreset, whisperCues } = await import("../lib/whisper-cues");
 const { parseWebVtt, search, transcript } = await import("../lib/transcript");
 
 // The colon and spaces check path quoting. MPEG-TS starts at a nonzero timestamp.
@@ -201,6 +202,44 @@ test("WebVTT parses", () => {
   expect(parseWebVtt("WEBVTT\n\n1\n00:01.000 --> 00:02.500 align:start\n<i>Hi</i> &amp;\nbye\n\n")).toEqual([
     { start: 1, end: 2.5, text: "Hi & bye" },
   ]);
+});
+
+// [text, time in seconds], as whisper.cpp gives them for its own speech sample.
+const segment = (tokens: [string, number][]) => ({
+  text: tokens.map(([text]) => text).join(""),
+  tokens: tokens.map(([text, time]) => ({ text, offsets: { to: 0 }, t_dtw: Math.round(time * 100) })),
+});
+
+test("whisper words become cues split at pauses and sentences", () => {
+  const cues = whisperCues([
+    segment([["[_BEG_]", -0.01], [" And", 2.5], [" so", 2.86], [" fellow", 3.54], [" Americ", 4], ["ans", 4.12], [",", 5.32], [" ask", 5.78], [" not", 6.3]]),
+    segment([[" what", 7.56], [" you", 7.8], [" can", 8], [".", 8.4], [" Go", 8.3], [".", 8.5]]),
+  ]);
+  const rounded = cues.map(({ start, end, text }) => [Number(start.toFixed(2)), Number(end.toFixed(2)), text]);
+  expect(rounded).toEqual([
+    [2, 4.52, "And so fellow Americans,"],
+    [5.28, 6.7, "ask not"],
+    [7.06, 8.3, "what you can."],
+    [8.3, 8.7, "Go."],
+  ]);
+});
+
+test("whisper text with split characters comes from the segment", () => {
+  const broken = segment([["\uFFFD", 1], ["\uFFFD", 3]]);
+  expect(whisperCues([{ ...broken, text: "語" }])).toEqual([{ start: 0.5, end: 3.4, text: "語" }]);
+});
+
+test("alignment data is known for standard models", () => {
+  expect(dtwPreset("ggml-large-v3-turbo-q5_0.bin")).toBe("large.v3.turbo");
+  expect(dtwPreset("ggml-tiny.en.bin")).toBe("tiny.en");
+  expect(dtwPreset("ggml-my-finetune.bin")).toBeUndefined();
+});
+
+test("search finds phrases over several short cues", () => {
+  const cue = (start: number, text: string) => ({ start, end: start + 2, text });
+  const near = [cue(0, "ask"), cue(2, "not what"), cue(4, "your country"), cue(6, "x"), cue(8, "y")];
+  expect(search(near, "ask not what your country").map((group) => group.length)).toEqual([4]);
+  expect(search([cue(0, "ask"), cue(30, "country")], "ask country")).toEqual([]);
 });
 
 test("search spans neighbouring cues and merges close matches", () => {
