@@ -25,6 +25,24 @@ curl -fL -o ~/.cache/clipper/models/ggml-large-v3-turbo-q5_0.bin \
 
 To use another ggml model, set `CLIPPER_WHISPER_MODEL` to its path.
 
+## From fish
+
+`clip` does the same from the shell, without opening Pi. Link it once:
+
+```
+ln -s ~/.agents/plugins/clipper/fish/functions/clip.fish ~/.config/fish/functions/
+```
+
+```
+clip                                    # asks for the video and what to find
+clip talk.mp4 the part where the demo crashes
+clip -c start it two seconds earlier    # goes on with the last conversation
+```
+
+On a terminal it offers to follow up or play the clips after each answer; `--once` stops after one. In a script or pipe it never asks, and succeeds only if a clip was saved. `clip --help` lists the options.
+
+Needs `jq`, and [`gum`](https://github.com/charmbracelet/gum) for the prompts. It uses `deepseek/deepseek-flash` unless you pass `--model`, and keeps the last ten conversations, frames included, in `~/.cache/clipper/sessions`.
+
 ## Tools
 
 | Tool | Does |
