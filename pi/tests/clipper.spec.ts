@@ -123,6 +123,10 @@ test("times parse and format", () => {
   expect(formatTime(3683.5)).toBe("1:01:23.500");
   expect(formatTime(59.9996)).toBe("0:01:00.000");
   expect(() => parseTime("-3")).toThrow("Invalid time");
+  // A stamp that lost its minutes, unlike plain seconds.
+  expect(() => parseTime("08.187")).toThrow("minutes missing");
+  expect(parseTime("0.5")).toBe(0.5);
+  expect(parseTime("0:08.187")).toBe(8.187);
   expect(() => resolveRange("5", "4", 6)).toThrow("must be before");
   expect(() => resolveRange("7", undefined, 6)).toThrow("past the end");
   expect(resolveRange("1", "99", 6)).toEqual({ start: 1, end: 6 });

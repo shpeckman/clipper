@@ -10,6 +10,9 @@ export function parseTime(text: string): number {
       `Invalid time "${text}". Use seconds (83.5) or H:MM:SS.mmm (0:01:23.500).`,
     );
   const [, hours = "0", minutes = "0", seconds] = match;
+  // Small models copy "0:01:08.187" as "08.187", which would cut a minute off.
+  if (match[2] === undefined && /^0\d/.test(seconds!))
+    throw new Error(`Unclear time "${text}": are the hours and minutes missing? Use H:MM:SS.mmm (0:01:08.187).`);
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
 
