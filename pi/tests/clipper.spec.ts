@@ -13,6 +13,7 @@ process.env.CLIPPER_WHISPER_MODEL = join(folder, "ggml-tiny.bin");
 const { cutClip } = await import("../lib/clip");
 const { contactSheets, evenTimes, gridFor, sceneTimes, thin } =
   await import("../lib/frames");
+const { modelFiles } = await import("../lib/local-model");
 const { probe } = await import("../lib/probe");
 const { ffmpeg } = await import("../lib/process");
 const { formatTime, parseTime, resolveRange } = await import("../lib/time");
@@ -569,4 +570,24 @@ echo '{"transcription":[{"offsets":{"from":1000,"to":2000},"text":" hello","toke
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("a local model is found by its folder or its weights", async () => {
+  const create = async (name: string, files: string[]) => {
+    const path = join(folder, name);
+    await mkdir(path);
+    await Promise.all(files.map((file) => writeFile(join(path, file), "")));
+    return path;
+  };
+  const one = await create("one", ["b.gguf", "mmproj-b.gguf", "README.md"]);
+  const expected = { weights: join(one, "b.gguf"), projector: join(one, "mmproj-b.gguf") };
+  expect(await modelFiles(one)).toEqual(expected);
+  expect(await modelFiles(join(one, "b.gguf"))).toEqual(expected);
+
+  const split = await create("split", ["a-00001-of-00002.gguf", "a-00002-of-00002.gguf", "a.mmproj.gguf"]);
+  expect((await modelFiles(split)).weights).toBe(join(split, "a-00001-of-00002.gguf"));
+
+  await expect(modelFiles(await create("blind", ["b.gguf"]))).rejects.toThrow("cannot see");
+  await expect(modelFiles(await create("two", ["a.gguf", "b.gguf", "mmproj.gguf"]))).rejects.toThrow("a.gguf, b.gguf");
+  await expect(modelFiles(join(folder, "absent"))).rejects.toThrow("No such model");
 });

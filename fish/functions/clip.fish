@@ -7,14 +7,16 @@ On a terminal, clip asks for whatever you leave out, and lets you follow up afte
 
   -c, --continue     Go on with the last conversation
   -o, --output DIR   Folder for the clips (default: beside the video)
-  -m, --model MODEL  Pi model to use; must take images (default: deepseek/deepseek-flash,
-                     or with --continue the one used before)
+  -m, --model MODEL  Pi model to use, or the folder or .gguf file of a local one; must take
+                     images (default: deepseek/deepseek-flash, or with --continue the one
+                     used before)
       --once         Stop after one answer
   -h, --help         Show this help
 
 Examples:
   clip
   clip talk.mp4 the part where the demo crashes
+  clip -m ~/models/gemma-4-12b talk.mp4 the part where the demo crashes
   clip -c start it two seconds earlier'
 
     argparse --name=clip --stop-nonopt h/help c/continue o/output= m/model= once -- $argv
@@ -36,12 +38,13 @@ Examples:
     # Names start with the time, so this is newest first.
     set -l conversations (path sort --reverse -- $sessions/*.jsonl)
 
+    # Local models are named by their path, so a conversation knows where its model is.
     set -l model deepseek/deepseek-flash
     if set -q _flag_model
         set model $_flag_model
-    else if set -q _flag_continue
-        # Pi goes on with the model of the conversation.
-        set model
+        if test -d "$model"; or string match -qi '*.gguf' -- "$model"
+            set model local/(path resolve -- "$model")
+        end
     end
 
     set -l session
@@ -55,6 +58,9 @@ Examples:
         set -l origin (command head -n 1 -- $conversations[1] | command jq -r '.id, .cwd')
         set session $origin[1]
         set folder $origin[2]
+        if not set -q _flag_model
+            set model (command jq -r 'select(.type == "model_change") | "\(.provider)/\(.modelId)"' $conversations[1] | tail -n 1)
+        end
         if not test -d "$folder"
             echo "clip: the folder of the last conversation is gone: $folder" >&2
             return 1
@@ -261,6 +267,12 @@ function __clip_turn --argument-names sessions folder session model message
     if test -n "$model"
         set -a options --model "$model"
     end
+    set -l first_step Thinking
+    set -lx CLIPPER_LOCAL_MODEL (string replace -f -r '^local/' '' -- "$model")
+    if test -n "$CLIPPER_LOCAL_MODEL"
+        set -a options --extension "$package/pi/extensions/local.ts"
+        set first_step 'Loading the model'
+    end
 
     # On a terminal the progress is one line that rewrites itself.
     set -l before ''
@@ -272,7 +284,7 @@ function __clip_turn --argument-names sessions folder session model message
 
     # Pi waits for stdin to end, so it gets none. It must not run inside a block here:
     # fish holds back the output of a block until it ends, and Ctrl-C would not stop pi.
-    command env -C "$folder" pi $options -- "$message" </dev/null | command jq -n --raw-output0 --arg before "$before" --arg after "$after" '
+    command env -C "$folder" pi $options -- "$message" </dev/null | command jq -n --raw-output0 --arg before "$before" --arg after "$after" --arg first_step "$first_step" '
         {
             video_probe: "Reading video info",
             video_transcript: "Searching speech",
@@ -283,9 +295,10 @@ function __clip_turn --argument-names sessions folder session model message
         def text: [.content[]? | select(.type == "text").text] | join("\n");
         def range: [.start, .end] | if all(. == null) then "" else " " + (map(. // "") | join(" - ")) end;
 
-        reduce inputs as $event ({session: "", clips: [], summary: "", error: null, finished: false} | show("Thinking");
+        reduce inputs as $event ({session: "", clips: [], summary: "", error: null, finished: false} | show($first_step);
             if $event.type == "session" then
                 .session = $event.id
+                | if $first_step == "Thinking" then . else show("Thinking") end
             elif $event.type == "tool_execution_start" then
                 show(($steps[$event.toolName] // $event.toolName) + ($event.args | range))
             elif $event.type == "tool_execution_update" then
