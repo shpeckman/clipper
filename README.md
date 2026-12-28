@@ -17,7 +17,7 @@ pi install ~/.agents/plugins/clipper
 Needs `ffmpeg` and `ffprobe`. Videos without subtitles also need whisper.cpp and a model to search speech:
 
 ```
-sudo pacman -S whisper-cpp
+sudo pacman -S whisper-cpp ggml-cuda   # ggml-cuda: NVIDIA only
 mkdir -p ~/.cache/clipper/models
 curl -fL -o ~/.cache/clipper/models/ggml-large-v3-turbo-q5_0.bin \
   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin

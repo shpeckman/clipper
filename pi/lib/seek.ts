@@ -5,8 +5,9 @@ import type { Media } from "./probe";
 // Longer than the keyframe distance of broadcast and streaming MPEG-TS.
 const PREROLL_SECONDS = 15;
 
-// Keeps the wanted frame when its timestamp was rounded to just below its time.
-const ROUNDING_SECONDS = 0.0005;
+// Times are shown and passed back in milliseconds, so one can lie just after the frame it names.
+// Aiming this much earlier keeps that frame. Far below the length of a frame.
+export const ROUNDING_SECONDS = 0.001;
 
 export type Seek = {
   /** Where the input is opened; decoded timestamps count from here. */
@@ -20,7 +21,8 @@ export type Seek = {
  * *lead* is that of the track when it is read alone, else 0.
  */
 export function seekTo(media: Media, time: number, lead: number): Seek {
-  if (media.seeksExactly) return { from: time, skip: 0 };
-  const from = Math.max(lead, time - PREROLL_SECONDS);
-  return { from, skip: Math.max(0, time - from - ROUNDING_SECONDS) };
+  const target = Math.max(0, time - ROUNDING_SECONDS);
+  if (media.seeksExactly) return { from: target, skip: 0 };
+  const from = Math.max(lead, target - PREROLL_SECONDS);
+  return { from, skip: Math.max(0, target - from) };
 }

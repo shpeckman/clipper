@@ -7,3 +7,4 @@
   - MPEG-TS and MPEG-PS have no keyframe index, so an input `-ss` can land after the target: open earlier and discard.
   - For those formats ffmpeg counts from the start of the tracks it reads, not of the file: `lead` in `pi/lib/probe.ts`.
   - `-t` before `-i` counts from the first decoded frame: use it as an output option.
+- Times reach the model in milliseconds and come back that way, up to half a millisecond after the frame they name. `ROUNDING_SECONDS` in `pi/lib/seek.ts` makes up for it; test new timing code at 30 fps, as 25 fps frame times are whole milliseconds.

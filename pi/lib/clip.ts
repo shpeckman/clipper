@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from "node:path";
 
 import type { Media } from "./probe";
 import { ffmpeg, fileUrl } from "./process";
-import { seekTo } from "./seek";
+import { ROUNDING_SECONDS, seekTo } from "./seek";
 import { formatTime, type Range } from "./time";
 
 export type ClipMode = "exact" | "copy";
@@ -74,8 +74,10 @@ export async function cutClip(
   if (await stat(output).catch(() => undefined)) throw new Error(`File already exists: ${output}`);
 
   // Copied streams can only start at a keyframe, so discarding decoded frames is for exact clips.
-  const { from, skip } =
-    mode === "exact" ? seekTo(media, range.start, 0) : { from: range.start, skip: 0 };
+  const exact = mode === "exact";
+  const { from, skip } = exact ? seekTo(media, range.start, 0) : { from: range.start, skip: 0 };
+  // Both ends shift alike, so the frame named by the end stays out.
+  const length = range.end - (exact ? ROUNDING_SECONDS : 0) - (from + skip);
   await mkdir(dirname(output), { recursive: true });
   const partial = join(dirname(output), `.clipper-${randomUUID()}${extension}`);
   try {
@@ -83,7 +85,7 @@ export async function cutClip(
       ["-ss", from.toFixed(6), "-i", fileUrl(media.path),
         ...(skip > 0 ? ["-ss", skip.toFixed(6)] : []),
         // An output option: as an input option it counts from the first decoded frame.
-        "-t", (range.end - range.start).toFixed(6), ...args, fileUrl(partial)],
+        "-t", length.toFixed(6), ...args, fileUrl(partial)],
       { signal },
     );
     // COPYFILE_EXCL fails when the name was taken meanwhile; FICLONE makes it free where supported.

@@ -136,6 +136,36 @@ test("frames and clips share one timeline when the audio starts first", async ()
   expect([await colorAt(output, 0), await colorAt(output, 1.7)]).toEqual(["green", "green"]);
 });
 
+for (const extension of ["mp4", "ts"])
+  test(`cuts at times shown in milliseconds keep every frame: ${extension}`, async () => {
+    // At 30 fps frame 167 is at 5.56667 s, shown as 5.567; frame 200 is at 6.66667 s, shown as 6.667.
+    const source = join(folder, `thirty.${extension}`);
+    const color = (name: string, frames: number) =>
+      ["-f", "lavfi", "-i", `color=${name}:s=320x180:r=30:d=${frames / 30}`];
+    await ffmpeg([
+      ...color("red", 167), ...color("lime", 33), ...color("blue", 40), "-filter_complex", "[0][1][2]concat=n=3",
+      "-c:v", "libx264", "-g", "1000", "-sc_threshold", "0", source,
+    ]);
+    const media = await probe(source);
+    const shown = (await sceneTimes(media, { start: 0, end: 8 })).map(formatTime);
+    expect(shown).toEqual(["0:00:00.000", "0:00:05.567", "0:00:06.667"]);
+    for (const [start, end, expected, frames] of [
+      [shown[1], shown[2], "green", 33],
+      [shown[0], shown[1], "red", 167],
+    ] as const) {
+      const output = await cutClip(media, resolveRange(start, end, media.duration), "exact",
+        join(folder, `thirty-${extension}-${expected}.mp4`));
+      const pixels = await ffmpeg(["-i", `file:${output}`, "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+      const colors = Array.from({ length: pixels.length / 3 }, (_, i) => {
+        const pixel = [...pixels.subarray(i * 3, i * 3 + 3)];
+        return ["red", "green", "blue"][pixel.indexOf(Math.max(...pixel))];
+      });
+      expect(colors).toEqual(Array(frames).fill(expected));
+    }
+    const [sheet] = await contactSheets(media, [parseTime(shown[1]!)]);
+    expect(await sheetColor(sheet!.jpeg)).toBe("green");
+  });
+
 test("many frames split into sheets", async () => {
   const sheets = await contactSheets(await probe(mp4), evenTimes({ start: 0, end: 5 }, 20));
   expect(sheets.map((sheet) => sheet.times.length)).toEqual([16, 4]);
