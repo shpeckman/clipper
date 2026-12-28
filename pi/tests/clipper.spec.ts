@@ -13,6 +13,7 @@ process.env.CLIPPER_WHISPER_MODEL = join(folder, "ggml-tiny.bin");
 const { cutClip } = await import("../lib/clip");
 const { contactSheets, evenTimes, gridFor, sceneTimes, thin } =
   await import("../lib/frames");
+const { modelFiles } = await import("../lib/local-model");
 const { probe } = await import("../lib/probe");
 const { ffmpeg } = await import("../lib/process");
 const { formatTime, parseTime, resolveRange } = await import("../lib/time");
@@ -122,6 +123,12 @@ test("times parse and format", () => {
   expect(formatTime(3683.5)).toBe("1:01:23.500");
   expect(formatTime(59.9996)).toBe("0:01:00.000");
   expect(() => parseTime("-3")).toThrow("Invalid time");
+  // A stamp that lost its minutes, unless the video has none.
+  expect(() => resolveRange("08.187", "19.937", 634)).toThrow("minutes missing");
+  expect(() => resolveRange("1", "09", 634)).toThrow("minutes missing");
+  expect(resolveRange("0:08.187", "19.937", 634)).toEqual({ start: 8.187, end: 19.937 });
+  expect(resolveRange("0.5", "9", 634)).toEqual({ start: 0.5, end: 9 });
+  expect(resolveRange("09.000", "15.000", 15)).toEqual({ start: 9, end: 15 });
   expect(() => resolveRange("5", "4", 6)).toThrow("must be before");
   expect(() => resolveRange("7", undefined, 6)).toThrow("past the end");
   expect(resolveRange("1", "99", 6)).toEqual({ start: 1, end: 6 });
@@ -569,4 +576,24 @@ echo '{"transcription":[{"offsets":{"from":1000,"to":2000},"text":" hello","toke
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("a local model is found by its folder or its weights", async () => {
+  const create = async (name: string, files: string[]) => {
+    const path = join(folder, name);
+    await mkdir(path);
+    await Promise.all(files.map((file) => writeFile(join(path, file), "")));
+    return path;
+  };
+  const one = await create("one", ["b.gguf", "mmproj-b.gguf", "README.md"]);
+  const expected = { weights: join(one, "b.gguf"), projector: join(one, "mmproj-b.gguf") };
+  expect(await modelFiles(one)).toEqual(expected);
+  expect(await modelFiles(join(one, "b.gguf"))).toEqual(expected);
+
+  const split = await create("split", ["a-00001-of-00002.gguf", "a-00002-of-00002.gguf", "a.mmproj.gguf"]);
+  expect((await modelFiles(split)).weights).toBe(join(split, "a-00001-of-00002.gguf"));
+
+  await expect(modelFiles(await create("blind", ["b.gguf"]))).rejects.toThrow("cannot see");
+  await expect(modelFiles(await create("two", ["a.gguf", "b.gguf", "mmproj.gguf"]))).rejects.toThrow("a.gguf, b.gguf");
+  await expect(modelFiles(join(folder, "absent"))).rejects.toThrow("No such model");
 });

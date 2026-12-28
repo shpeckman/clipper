@@ -2,6 +2,7 @@
 
 - Pi extension in `pi/extensions/index.ts` (tool definitions and output text), logic in `pi/lib`, `/clip` prompt in `pi/commands/clip.md`.
 - `fish/functions/clip.fish` runs Pi headless with only this package. It reads clip paths from the first line of `video_clip`'s result (`Saved PATH`), so change both together. Pi must stay a direct part of the pipeline: inside a `begin` block fish holds back its output and Ctrl-C does not stop it.
+- Local models: `clip` passes `local/<path>` as the model and that path in `CLIPPER_LOCAL_MODEL`, and loads `pi/extensions/local.ts`, which `package.json` must not list. The path is the model ID so that `clip -c` can read it back from the conversation. If the server fails, the extension must throw: Pi then exits instead of using a cloud model.
 - Tests: `bun test pi/tests`. They need ffmpeg with libx264 and libx265, not whisper or Pi. `pi/lib` must not import Pi packages, which do not resolve outside Pi.
 - Every time is in seconds from the start of the file (the container, not the video track). All reads go through `seekTo` in `pi/lib/seek.ts`.
 - ffmpeg traps the code works around, each with a test:
