@@ -6,6 +6,6 @@
 - ffmpeg traps the code works around, each with a test:
   - MPEG-TS and MPEG-PS have no keyframe index, so an input `-ss` can land after the target: open earlier and discard.
   - For those formats ffmpeg counts from the start of the tracks it reads, not of the file: `lead` in `pi/lib/probe.ts`.
-  - `-t` before `-i` counts from the first decoded frame: use it as an output option.
+  - `-t` counts from the first frame kept, not from the start time: end exact clips with `trim=end=` and `atrim=end=`.
 - Times reach the model in milliseconds and come back that way, up to half a millisecond after the frame they name. `ROUNDING_SECONDS` in `pi/lib/seek.ts` makes up for it; test new timing code at 30 fps, as 25 fps frame times are whole milliseconds.
 - Whisper: `-ml` and the default `offsets` put words up to seconds away from where they are spoken (on a real speech 125 of 399 fell in silence, against 8 with `-dtw`). `pi/lib/whisper-cues.ts` builds cues from `t_dtw`.

@@ -10,7 +10,7 @@ const folder = await mkdtemp(join(tmpdir(), "clipper-test-"));
 process.env.XDG_CACHE_HOME = join(folder, "cache");
 
 const { cutClip } = await import("../lib/clip");
-const { contactSheets, evenTimes, gridFor, lastFrameTime, sceneTimes, thin } = await import("../lib/frames");
+const { contactSheets, evenTimes, gridFor, sceneTimes, thin } = await import("../lib/frames");
 const { probe } = await import("../lib/probe");
 const { ffmpeg } = await import("../lib/process");
 const { formatTime, parseTime, resolveRange } = await import("../lib/time");
@@ -29,6 +29,17 @@ async function colorAt(path: string, time?: number): Promise<Color> {
     "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
   ]);
   return (["red", "green", "blue"] as const)[[...pixel].indexOf(Math.max(...pixel))]!;
+}
+
+/** The color of every frame. */
+async function frameColors(path: string): Promise<Color[]> {
+  const pixels = await ffmpeg([
+    "-i", `file:${path}`, "-vf", "scale=1:1", "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+  ]);
+  return Array.from({ length: pixels.length / 3 }, (_, i) => {
+    const pixel = [...pixels.subarray(i * 3, i * 3 + 3)];
+    return (["red", "green", "blue"] as const)[pixel.indexOf(Math.max(...pixel))]!;
+  });
 }
 
 async function sheetColor(jpeg: Buffer): Promise<Color> {
@@ -99,10 +110,10 @@ for (const path of [mp4, ts]) {
     const output = join(folder, `clip-${path.slice(-3).replace(".", "")}.mp4`);
     await cutClip(media, { start: 2, end: 4 }, "exact", output);
     const clip = await probe(output);
-    expect(clip.duration).toBeCloseTo(2, 2);
     expect(clip.audio).toHaveLength(1);
-    expect(await colorAt(output, 0)).toBe("green");
-    expect(await colorAt(output, lastFrameTime(clip))).toBe("green");
+    expect(await frameColors(output)).toEqual(Array(50).fill("green"));
+    // The MPEG-TS clip keeps the video's delay behind the audio, rounded to a whole frame.
+    expect(Math.abs(clip.duration - 2)).toBeLessThan(0.041);
   });
 }
 
@@ -153,15 +164,12 @@ for (const extension of ["mp4", "ts"])
     for (const [start, end, expected, frames] of [
       [shown[1], shown[2], "green", 33],
       [shown[0], shown[1], "red", 167],
+      // The start is exact here and only the end is rounded.
+      ["0:00:02.000", shown[1], "red", 107],
     ] as const) {
       const output = await cutClip(media, resolveRange(start, end, media.duration), "exact",
-        join(folder, `thirty-${extension}-${expected}.mp4`));
-      const pixels = await ffmpeg(["-i", `file:${output}`, "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
-      const colors = Array.from({ length: pixels.length / 3 }, (_, i) => {
-        const pixel = [...pixels.subarray(i * 3, i * 3 + 3)];
-        return ["red", "green", "blue"][pixel.indexOf(Math.max(...pixel))];
-      });
-      expect(colors).toEqual(Array(frames).fill(expected));
+        join(folder, `thirty-${extension}-${frames}.mp4`));
+      expect(await frameColors(output)).toEqual(Array(frames).fill(expected));
     }
     const [sheet] = await contactSheets(media, [parseTime(shown[1]!)]);
     expect(await sheetColor(sheet!.jpeg)).toBe("green");

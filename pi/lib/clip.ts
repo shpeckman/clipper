@@ -23,12 +23,13 @@ const EXACT_CONTAINERS: Record<string, string[]> = {
   ".mkv": [],
 };
 
-type Plan = { extension: string; args: (extension: string) => string[] };
+/** *end* is where the clip stops, in seconds from where the input is opened. */
+type Plan = { extension: string; args: (extension: string, end: string) => string[] };
 
 const PLANS: Record<ClipMode, (media: Media) => Plan> = {
-  exact: ({ video }) => ({
+  exact: ({ video, audio }) => ({
     extension: ".mp4",
-    args: (extension) => {
+    args: (extension, end) => {
       const container = EXACT_CONTAINERS[extension];
       if (!container)
         throw new Error(
@@ -36,18 +37,20 @@ const PLANS: Record<ClipMode, (media: Media) => Plan> = {
         );
       return [
         "-map", "0:V:0?", "-map", "0:a?",
+        // Trimmed by filters: "-t" counts from the first frame kept, which can lie after the start.
         // 4:2:0 needs even dimensions.
         ...(video
-          ? ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", ...VIDEO_ENCODERS[video.hdr ? "hdr" : "sdr"]]
+          ? ["-vf", `trim=end=${end},scale=trunc(iw/2)*2:trunc(ih/2)*2`, ...VIDEO_ENCODERS[video.hdr ? "hdr" : "sdr"]]
           : []),
+        ...(audio.length > 0 ? ["-af", `atrim=end=${end}`] : []),
         "-c:a", "aac", "-b:a", "192k", ...container,
       ];
     },
   }),
   copy: ({ path }) => ({
     extension: extname(path),
-    args: () => [
-      "-map", "0:V:0?", "-map", "0:a?", "-map", "0:s?", "-c", "copy",
+    args: (_extension, end) => [
+      "-t", end, "-map", "0:V:0?", "-map", "0:a?", "-map", "0:s?", "-c", "copy",
       "-avoid_negative_ts", "make_zero",
     ],
   }),
@@ -70,22 +73,21 @@ export async function cutClip(
   const plan = PLANS[mode](media);
   const output = requestedOutput ?? defaultOutput(media.path, range, plan.extension);
   const extension = extname(output).toLowerCase();
-  const args = plan.args(extension);
   if (await stat(output).catch(() => undefined)) throw new Error(`File already exists: ${output}`);
 
   // Copied streams can only start at a keyframe, so discarding decoded frames is for exact clips.
   const exact = mode === "exact";
   const { from, skip } = exact ? seekTo(media, range.start, 0) : { from: range.start, skip: 0 };
   // Both ends shift alike, so the frame named by the end stays out.
-  const length = range.end - (exact ? ROUNDING_SECONDS : 0) - (from + skip);
+  const end = range.end - (exact ? ROUNDING_SECONDS : 0) - from;
+  const args = plan.args(extension, end.toFixed(6));
   await mkdir(dirname(output), { recursive: true });
   const partial = join(dirname(output), `.clipper-${randomUUID()}${extension}`);
   try {
     await ffmpeg(
       ["-ss", from.toFixed(6), "-i", fileUrl(media.path),
         ...(skip > 0 ? ["-ss", skip.toFixed(6)] : []),
-        // An output option: as an input option it counts from the first decoded frame.
-        "-t", length.toFixed(6), ...args, fileUrl(partial)],
+        ...args, fileUrl(partial)],
       { signal },
     );
     // COPYFILE_EXCL fails when the name was taken meanwhile; FICLONE makes it free where supported.
