@@ -53,6 +53,7 @@ clip -m ~/models/gemma-4-12b talk.mp4 the part where the demo crashes
 
 Frames and transcript then stay on this machine. Needs systemd and `llama-server` from llama.cpp on `PATH`.
 
+- Expect less than from the default model. Gemma 4 12B finds spoken phrases exactly, but on a 10-minute film without speech it found only some scenes, with ends seconds off or a wrong scene. Check its clips.
 - `clip` starts the server and keeps it for the next run. After 5 idle minutes it frees the GPU memory. To end it: `systemctl --user stop clipper-llama`.
 - One local model runs at a time; naming another replaces it.
 - `clip -c` goes on with the same local model.

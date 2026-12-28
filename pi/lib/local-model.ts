@@ -106,7 +106,10 @@ export async function serveModel(path: string): Promise<LocalModel> {
   if (served?.weights !== files.weights) {
     // Two models rarely fit in GPU memory, so the new one takes the place of the old.
     if (served) await run("systemctl", ["--user", "stop", UNIT]);
-    await start(files);
+    await start(files).catch(async (error) => {
+      // Another run can have started it in the meantime.
+      if (!(await isRunning())) throw error;
+    });
     await waitUntilLoaded();
     served = await properties();
     if (served.weights !== files.weights)
