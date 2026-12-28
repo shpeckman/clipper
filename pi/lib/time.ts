@@ -10,9 +10,6 @@ export function parseTime(text: string): number {
       `Invalid time "${text}". Use seconds (83.5) or H:MM:SS.mmm (0:01:23.500).`,
     );
   const [, hours = "0", minutes = "0", seconds] = match;
-  // Small models copy "0:01:08.187" as "08.187", which would cut a minute off.
-  if (match[2] === undefined && /^0\d/.test(seconds!))
-    throw new Error(`Unclear time "${text}": are the hours and minutes missing? Use H:MM:SS.mmm (0:01:08.187).`);
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
 
@@ -30,12 +27,20 @@ export function formatTime(seconds: number): string {
 
 export type Range = { start: number; end: number };
 
+/** Small models copy `0:01:08.187` as `08.187`; in a video over a minute long that is another place. */
+function checkMinutes(text: string | undefined, duration: number): void {
+  if (duration > 60 && text !== undefined && /^\s*0\d(\.|\s*$)/.test(text))
+    throw new Error(`Unclear time "${text}": are the hours and minutes missing? Use H:MM:SS.mmm (0:01:08.187).`);
+}
+
 /** Turns optional tool arguments into a range inside the video. */
 export function resolveRange(
   start: string | undefined,
   end: string | undefined,
   duration: number,
 ): Range {
+  checkMinutes(start, duration);
+  checkMinutes(end, duration);
   const range = {
     start: start === undefined ? 0 : parseTime(start),
     end: Math.min(end === undefined ? duration : parseTime(end), duration),

@@ -123,10 +123,12 @@ test("times parse and format", () => {
   expect(formatTime(3683.5)).toBe("1:01:23.500");
   expect(formatTime(59.9996)).toBe("0:01:00.000");
   expect(() => parseTime("-3")).toThrow("Invalid time");
-  // A stamp that lost its minutes, unlike plain seconds.
-  expect(() => parseTime("08.187")).toThrow("minutes missing");
-  expect(parseTime("0.5")).toBe(0.5);
-  expect(parseTime("0:08.187")).toBe(8.187);
+  // A stamp that lost its minutes, unless the video has none.
+  expect(() => resolveRange("08.187", "19.937", 634)).toThrow("minutes missing");
+  expect(() => resolveRange("1", "09", 634)).toThrow("minutes missing");
+  expect(resolveRange("0:08.187", "19.937", 634)).toEqual({ start: 8.187, end: 19.937 });
+  expect(resolveRange("0.5", "9", 634)).toEqual({ start: 0.5, end: 9 });
+  expect(resolveRange("09.000", "15.000", 15)).toEqual({ start: 9, end: 15 });
   expect(() => resolveRange("5", "4", 6)).toThrow("must be before");
   expect(() => resolveRange("7", undefined, 6)).toThrow("past the end");
   expect(resolveRange("1", "99", 6)).toEqual({ start: 1, end: 6 });
