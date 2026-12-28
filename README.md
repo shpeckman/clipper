@@ -51,10 +51,17 @@ Give `--model` the folder of a GGUF model that sees images, or its `.gguf` file 
 clip -m ~/models/gemma-4-12b talk.mp4 the part where the demo crashes
 ```
 
+In Pi, load the extension that serves the model, and use `/clip` as usual:
+
+```
+CLIPPER_LOCAL_MODEL=~/models/gemma-4-12b pi -e ~/.agents/plugins/clipper/pi/extensions/local.ts --model local/gemma-4-12b
+```
+
 Frames and transcript then stay on this machine. Needs systemd and `llama-server` from llama.cpp on `PATH`.
 
-- Much less accurate than the default model. In tests Gemma 4 12B could cut a spoken phrase exactly in a short video, but got none of five scenes in a 10-minute film right: the ends were seconds off or it was another scene. Follow-ups can confuse it. Check its clips.
-- `clip` starts the server and keeps it for the next run. After 5 idle minutes it frees the GPU memory. To end it: `systemctl --user stop clipper-llama`.
+- Any model works that llama.cpp supports, sees images and can call tools. Tested with Gemma 4 12B and E2B.
+- Accuracy depends on the model. Both cut a spoken phrase exactly, but 12B got none of five scenes in a 10-minute film right, so check the clips.
+- The server starts by itself and stays for the next run. After 5 idle minutes it frees the GPU memory. To end it: `systemctl --user stop clipper-llama`.
 - One local model runs at a time; naming another replaces it.
 - `clip -c` goes on with the same local model.
 - When the GPU has too little memory left for whisper, transcription runs on the CPU: about 25 minutes per hour of video instead of 1 or 2.
