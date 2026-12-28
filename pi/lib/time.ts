@@ -30,7 +30,9 @@ export type Range = { start: number; end: number };
 /** Small models copy `0:01:08.187` as `08.187`; in a video over a minute long that is another place. */
 function checkMinutes(text: string | undefined, duration: number): void {
   if (duration > 60 && text !== undefined && /^\s*0\d(\.|\s*$)/.test(text))
-    throw new Error(`Unclear time "${text}": are the hours and minutes missing? Use H:MM:SS.mmm (0:01:08.187).`);
+    throw new Error(
+      `Unclear time "${text}": are the hours and minutes missing? Use H:MM:SS.mmm (0:01:08.187).`,
+    );
 }
 
 /** Turns optional tool arguments into a range inside the video. */

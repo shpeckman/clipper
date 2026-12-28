@@ -23,7 +23,11 @@ export default async function (pi: ExtensionAPI) {
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow,
         maxTokens: 8192,
-        compat: { supportsStore: false, supportsStrictMode: false, maxTokensField: "max_tokens" },
+        compat: {
+          supportsStore: false,
+          supportsStrictMode: false,
+          maxTokensField: "max_tokens",
+        },
       },
     ],
   });

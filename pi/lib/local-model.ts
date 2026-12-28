@@ -7,7 +7,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { run } from "./process";
 
-export type LocalModel = { name: string; baseUrl: string; contextWindow: number };
+export type LocalModel = {
+  name: string;
+  baseUrl: string;
+  contextWindow: number;
+};
 export type ModelFiles = { weights: string; projector: string };
 
 const UNIT = "clipper-llama";
@@ -38,27 +42,40 @@ export async function modelFiles(path: string): Promise<ModelFiles> {
   const info = await stat(path).catch(() => undefined);
   if (!info) throw new Error(`No such model: ${path}`);
   const folder = info.isDirectory() ? path : dirname(path);
-  const names = (await readdir(folder)).filter((name) => name.toLowerCase().endsWith(".gguf")).sort();
+  const names = (await readdir(folder))
+    .filter((name) => name.toLowerCase().endsWith(".gguf"))
+    .sort();
 
   const isProjector = (name: string) => name.toLowerCase().includes("mmproj");
   const projector = names.find(isProjector);
   if (!projector)
-    throw new Error(`No mmproj*.gguf file in ${folder}. Without it the model cannot see video frames.`);
-  if (!info.isDirectory()) return { weights: path, projector: join(folder, projector) };
+    throw new Error(
+      `No mmproj*.gguf file in ${folder}. Without it the model cannot see video frames.`,
+    );
+  if (!info.isDirectory())
+    return { weights: path, projector: join(folder, projector) };
 
   // llama-server finds the other parts of a split model from the first one.
-  const weights = names.filter((name) => !isProjector(name) && !/-(?!0*1-)\d+-of-\d+\.gguf$/i.test(name));
+  const weights = names.filter(
+    (name) => !isProjector(name) && !/-(?!0*1-)\d+-of-\d+\.gguf$/i.test(name),
+  );
   if (weights.length !== 1)
     throw new Error(
       weights.length === 0
         ? `No model file (.gguf) in ${folder}.`
         : `Several models in ${folder}; name one of them: ${weights.join(", ")}`,
     );
-  return { weights: join(folder, weights[0]!), projector: join(folder, projector) };
+  return {
+    weights: join(folder, weights[0]!),
+    projector: join(folder, projector),
+  };
 }
 
 async function isRunning(): Promise<boolean> {
-  return run("systemctl", ["--user", "is-active", "--quiet", UNIT]).then(() => true, () => false);
+  return run("systemctl", ["--user", "is-active", "--quiet", UNIT]).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function waitUntilLoaded(): Promise<void> {
@@ -67,30 +84,58 @@ async function waitUntilLoaded(): Promise<void> {
     const response = await fetch(`${SERVER}/health`).catch(() => undefined);
     if (response?.ok) return;
     if (!(await isRunning())) {
-      const log = await run("journalctl", ["--user", "--unit", UNIT, "--lines", "6", "--output", "cat"]);
-      throw new Error(`llama-server stopped while loading the model:\n${log.toString().trim()}`);
+      const log = await run("journalctl", [
+        "--user",
+        "--unit",
+        UNIT,
+        "--lines",
+        "6",
+        "--output",
+        "cat",
+      ]);
+      throw new Error(
+        `llama-server stopped while loading the model:\n${log.toString().trim()}`,
+      );
     }
     await sleep(100);
   }
-  throw new Error(`The model was not loaded after ${LOAD_SECONDS} s. See: journalctl --user --unit ${UNIT}`);
+  throw new Error(
+    `The model was not loaded after ${LOAD_SECONDS} s. See: journalctl --user --unit ${UNIT}`,
+  );
 }
 
 async function properties() {
   const response = await fetch(`${SERVER}/props`);
-  if (!response.ok) throw new Error(`llama-server answered ${response.status} on port ${PORT}`);
+  if (!response.ok)
+    throw new Error(`llama-server answered ${response.status} on port ${PORT}`);
   const { model_path, default_generation_settings } = await response.json();
-  return { weights: model_path as string, contextWindow: default_generation_settings.n_ctx as number };
+  return {
+    weights: model_path as string,
+    contextWindow: default_generation_settings.n_ctx as number,
+  };
 }
 
 async function start({ weights, projector }: ModelFiles): Promise<void> {
-  const environment = Object.entries({ ...SETTINGS, ...process.env }).filter(([name]) =>
-    name.startsWith("LLAMA_ARG_"),
+  const environment = Object.entries({ ...SETTINGS, ...process.env }).filter(
+    ([name]) => name.startsWith("LLAMA_ARG_"),
   );
   await run("systemd-run", [
-    "--user", "--quiet", "--collect", `--unit=${UNIT}`,
+    "--user",
+    "--quiet",
+    "--collect",
+    `--unit=${UNIT}`,
     ...environment.map(([name, value]) => `--setenv=${name}=${value}`),
-    "llama-server", "--model", weights, "--mmproj", projector,
-    "--host", "127.0.0.1", "--port", String(PORT), "--sleep-idle-seconds", String(IDLE_SECONDS),
+    "llama-server",
+    "--model",
+    weights,
+    "--mmproj",
+    projector,
+    "--host",
+    "127.0.0.1",
+    "--port",
+    String(PORT),
+    "--sleep-idle-seconds",
+    String(IDLE_SECONDS),
   ]);
 }
 
@@ -113,7 +158,9 @@ export async function serveModel(path: string): Promise<LocalModel> {
     await waitUntilLoaded();
     served = await properties();
     if (served.weights !== files.weights)
-      throw new Error(`Port ${PORT} is used by another server; set CLIPPER_LOCAL_PORT to a free one.`);
+      throw new Error(
+        `Port ${PORT} is used by another server; set CLIPPER_LOCAL_PORT to a free one.`,
+      );
   }
   return {
     name: basename(path, extname(path) === ".gguf" ? ".gguf" : ""),
