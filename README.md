@@ -1,6 +1,6 @@
 # clipper
 
-Pi tools that let the agent view and search local videos, then cut the wanted parts into new files.
+[Pi](https://github.com/earendil-works/pi) tools that let the agent view and search local videos, then cut the wanted parts into new files.
 
 ```
 /clip talk.mp4 the part where the demo crashes
@@ -11,13 +11,15 @@ You can also just ask; the tools work without the command.
 ## Install
 
 ```
-pi install ~/.agents/plugins/clipper
+pi install git:github.com/shpeckman/clipper
 ```
 
-Needs `ffmpeg` and `ffprobe`. Videos without subtitles also need whisper.cpp and a model to search speech:
+Pi puts the package in `~/.pi/agent/git/github.com/shpeckman/clipper`; `pi update --extensions` updates it.
+
+Needs `ffmpeg` and `ffprobe`. To search speech in videos without subtitles, also install [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so that `whisper-cli` is on `PATH`, and a model:
 
 ```
-sudo pacman -S whisper-cpp ggml-cuda   # ggml-cuda: NVIDIA only
+sudo pacman -S whisper-cpp ggml-cuda   # on Arch Linux; ggml-cuda is for NVIDIA cards
 mkdir -p ~/.cache/clipper/models
 curl -fL -o ~/.cache/clipper/models/ggml-large-v3-turbo-q5_0.bin \
   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
@@ -30,7 +32,7 @@ To use another ggml model, set `CLIPPER_WHISPER_MODEL` to its path.
 `clip` does the same from the shell, without opening Pi. Link it once:
 
 ```
-ln -s ~/.agents/plugins/clipper/fish/functions/clip.fish ~/.config/fish/functions/
+ln -s ~/.pi/agent/git/github.com/shpeckman/clipper/fish/functions/clip.fish ~/.config/fish/functions/
 ```
 
 ```
@@ -41,7 +43,7 @@ clip -c start it two seconds earlier    # goes on with the last conversation
 
 On a terminal it offers to follow up or play the clips after each answer; `--once` stops after one. In a script or pipe it never asks, and succeeds only if a clip was saved. `clip --help` lists the options.
 
-Needs `jq`, and [`gum`](https://github.com/charmbracelet/gum) for the prompts. It uses `deepseek/deepseek-flash` unless you pass `--model`, and keeps the last ten conversations, frames included, in `~/.cache/clipper/sessions`.
+Needs `jq`, and [`gum`](https://github.com/charmbracelet/gum) for the prompts. It uses `deepseek/deepseek-flash`, which needs a DeepSeek key in Pi, unless you pass `--model`. It keeps the last ten conversations, frames included, in `~/.cache/clipper/sessions`.
 
 ### Local models
 
@@ -54,7 +56,7 @@ clip -m ~/models/gemma-4-12b talk.mp4 the part where the demo crashes
 In Pi, load the extension that serves the model, and use `/clip` as usual:
 
 ```
-CLIPPER_LOCAL_MODEL=~/models/gemma-4-12b pi -e ~/.agents/plugins/clipper/pi/extensions/local.ts --model local/gemma-4-12b
+CLIPPER_LOCAL_MODEL=~/models/gemma-4-12b pi -e ~/.pi/agent/git/github.com/shpeckman/clipper/pi/extensions/local.ts --model local/gemma-4-12b
 ```
 
 Frames and transcript then stay on this machine. Needs systemd and `llama-server` from llama.cpp on `PATH`.
