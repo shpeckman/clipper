@@ -29,23 +29,16 @@ type Plan = { extension: string; args: (extension: string, end: string) => strin
 const PLANS: Record<ClipMode, (media: Media) => Plan> = {
   exact: ({ video, audio }) => ({
     extension: ".mp4",
-    args: (extension, end) => {
-      const container = EXACT_CONTAINERS[extension];
-      if (!container)
-        throw new Error(
-          `Exact clips need ${Object.keys(EXACT_CONTAINERS).join(", ")}, not "${extension}".`,
-        );
-      return [
-        "-map", "0:V:0?", "-map", "0:a?",
-        // Trimmed by filters: "-t" counts from the first frame kept, which can lie after the start.
-        // 4:2:0 needs even dimensions.
-        ...(video
-          ? ["-vf", `trim=end=${end},scale=trunc(iw/2)*2:trunc(ih/2)*2`, ...VIDEO_ENCODERS[video.hdr ? "hdr" : "sdr"]]
-          : []),
-        ...(audio.length > 0 ? ["-af", `atrim=end=${end}`] : []),
-        "-c:a", "aac", "-b:a", "192k", ...container,
-      ];
-    },
+    args: (extension, end) => [
+      "-map", "0:V:0?", "-map", "0:a?",
+      // Trimmed by filters: "-t" counts from the first frame kept, which can lie after the start.
+      // 4:2:0 needs even dimensions.
+      ...(video
+        ? ["-vf", `trim=end=${end},scale=trunc(iw/2)*2:trunc(ih/2)*2`, ...VIDEO_ENCODERS[video.hdr ? "hdr" : "sdr"]]
+        : []),
+      ...(audio.length > 0 ? ["-af", `atrim=end=${end}`] : []),
+      "-c:a", "aac", "-b:a", "192k", ...EXACT_CONTAINERS[extension]!,
+    ],
   }),
   copy: ({ path }) => ({
     extension: extname(path),
@@ -62,7 +55,19 @@ function defaultOutput(path: string, { start, end }: Range, extension: string): 
   return join(dirname(path), `${stem}_${stamp(start)}_${stamp(end)}${extension}`);
 }
 
-/** Cuts the range into a new file and returns its path. Never overwrites a file. */
+/** Names the file `.mp4` when exact clips cannot be written under its own extension. */
+function exactOutput(path: string): string {
+  const extension = extname(path);
+  if (extension.toLowerCase() in EXACT_CONTAINERS) return path;
+  // Anything else after a dot, as in "take 5.30", belongs to the name.
+  const isExtension = /^\.[a-z][a-z0-9]{1,3}$/i.test(extension);
+  return `${isExtension ? path.slice(0, -extension.length) : path}.mp4`;
+}
+
+/**
+ * Cuts the range into a new file and returns its path, which ends in `.mp4` when an exact clip
+ * was asked for under an extension it cannot have. Never overwrites a file.
+ */
 export async function cutClip(
   media: Media,
   range: Range,
@@ -71,12 +76,13 @@ export async function cutClip(
   signal?: AbortSignal,
 ): Promise<string> {
   const plan = PLANS[mode](media);
-  const output = requestedOutput ?? defaultOutput(media.path, range, plan.extension);
+  const exact = mode === "exact";
+  const wanted = requestedOutput ?? defaultOutput(media.path, range, plan.extension);
+  const output = exact ? exactOutput(wanted) : wanted;
   const extension = extname(output).toLowerCase();
   if (await stat(output).catch(() => undefined)) throw new Error(`File already exists: ${output}`);
 
   // Copied streams can only start at a keyframe, so discarding decoded frames is for exact clips.
-  const exact = mode === "exact";
   const { from, skip } = exact ? seekTo(media, range.start, 0) : { from: range.start, skip: 0 };
   // Both ends shift alike, so the frame named by the end stays out.
   const end = range.end - (exact ? ROUNDING_SECONDS : 0) - from;
