@@ -6,7 +6,9 @@ const TIME_PATTERN = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)$/;
 export function parseTime(text: string): number {
   const match = TIME_PATTERN.exec(text.trim());
   if (!match)
-    throw new Error(`Invalid time "${text}". Use seconds (83.5) or H:MM:SS.mmm (0:01:23.500).`);
+    throw new Error(
+      `Invalid time "${text}". Use seconds (83.5) or H:MM:SS.mmm (0:01:23.500).`,
+    );
   const [, hours = "0", minutes = "0", seconds] = match;
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
@@ -14,7 +16,8 @@ export function parseTime(text: string): number {
 /** Formats as `H:MM:SS.mmm`. */
 export function formatTime(seconds: number): string {
   const total = Math.round(seconds * 1000);
-  const pad = (value: number, width: number) => String(value).padStart(width, "0");
+  const pad = (value: number, width: number) =>
+    String(value).padStart(width, "0");
   const minutes = Math.floor(total / 60_000);
   return (
     `${Math.floor(minutes / 60)}:${pad(minutes % 60, 2)}:` +
@@ -35,8 +38,12 @@ export function resolveRange(
     end: Math.min(end === undefined ? duration : parseTime(end), duration),
   };
   if (range.start >= duration)
-    throw new Error(`Start ${formatTime(range.start)} is past the end of the file (${formatTime(duration)}).`);
+    throw new Error(
+      `Start ${formatTime(range.start)} is past the end of the file (${formatTime(duration)}).`,
+    );
   if (range.start >= range.end)
-    throw new Error(`Start ${formatTime(range.start)} must be before end ${formatTime(range.end)}.`);
+    throw new Error(
+      `Start ${formatTime(range.start)} must be before end ${formatTime(range.end)}.`,
+    );
   return range;
 }

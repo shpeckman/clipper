@@ -18,11 +18,22 @@ const PAUSE_SECONDS = START_PAD_SECONDS + END_PAD_SECONDS;
 const MAX_CUE_CHARS = 80;
 const SENTENCE_END = /[.?!。？！]["'”’)]*\s*$/u;
 // Where a line may break: at a space, or anywhere in scripts written without spaces.
-const WORD_START = /^[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const WORD_START =
+  /^[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 const DTW_PRESETS = new Set([
-  "tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en",
-  "large.v1", "large.v2", "large.v3", "large.v3.turbo",
+  "tiny",
+  "tiny.en",
+  "base",
+  "base.en",
+  "small",
+  "small.en",
+  "medium",
+  "medium.en",
+  "large.v1",
+  "large.v2",
+  "large.v3",
+  "large.v3.turbo",
 ]);
 
 /** Returns whisper.cpp's name for the alignment data of a model file such as `ggml-large-v3-turbo-q5_0.bin`. */
@@ -40,18 +51,23 @@ function tokenTime({ t_dtw, offsets }: Token): number {
 }
 
 function pieces({ text, tokens }: WhisperSegment): Piece[] {
-  const spoken = tokens.filter((token) => token.text && !token.text.startsWith("[_"));
+  const spoken = tokens.filter(
+    (token) => token.text && !token.text.startsWith("[_"),
+  );
   if (spoken.length === 0) return [];
   // A character split over two tokens is unreadable in both, but whole in the segment's text.
   if (spoken.some((token) => token.text.includes("\uFFFD")))
-    return [{ text, first: tokenTime(spoken[0]!), last: tokenTime(spoken.at(-1)!) }];
+    return [
+      { text, first: tokenTime(spoken[0]!), last: tokenTime(spoken.at(-1)!) },
+    ];
 
   const result: Piece[] = [];
   for (const token of spoken) {
     const time = tokenTime(token);
     const previous = result.at(-1);
     // Punctuation has a time too, often inside the pause after the word.
-    if (previous && !/[\p{L}\p{N}]/u.test(token.text)) previous.text += token.text;
+    if (previous && !/[\p{L}\p{N}]/u.test(token.text))
+      previous.text += token.text;
     else if (previous && !WORD_START.test(token.text)) {
       previous.text += token.text;
       previous.last = time;
@@ -67,7 +83,10 @@ export function whisperCues(segments: WhisperSegment[]): Cue[] {
   let size = 0;
 
   const close = (end: number) => {
-    const text = line.map((piece) => piece.text).join("").trim();
+    const text = line
+      .map((piece) => piece.text)
+      .join("")
+      .trim();
     if (text) cues.push({ start, end: Math.max(end, start), text });
     line = [];
     size = 0;
@@ -75,13 +94,21 @@ export function whisperCues(segments: WhisperSegment[]): Cue[] {
 
   for (const piece of segments.flatMap(pieces)) {
     const previous = line.at(-1);
-    const pause = previous !== undefined && piece.first - previous.last >= PAUSE_SECONDS;
+    const pause =
+      previous !== undefined && piece.first - previous.last >= PAUSE_SECONDS;
     if (
       previous &&
-      (pause || SENTENCE_END.test(previous.text) || size + piece.text.length > MAX_CUE_CHARS)
+      (pause ||
+        SENTENCE_END.test(previous.text) ||
+        size + piece.text.length > MAX_CUE_CHARS)
     )
-      close(pause ? previous.last + END_PAD_SECONDS : Math.min(piece.first, previous.last + END_PAD_SECONDS));
-    if (line.length === 0) start = Math.max(cues.at(-1)?.end ?? 0, piece.first - START_PAD_SECONDS);
+      close(
+        pause
+          ? previous.last + END_PAD_SECONDS
+          : Math.min(piece.first, previous.last + END_PAD_SECONDS),
+      );
+    if (line.length === 0)
+      start = Math.max(cues.at(-1)?.end ?? 0, piece.first - START_PAD_SECONDS);
     line.push(piece);
     size += piece.text.length;
   }

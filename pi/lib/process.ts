@@ -39,14 +39,22 @@ export function run(
     child.on("close", (code, killedBy) => {
       if (failure) return reject(failure);
       if (code === 0) return resolve(Buffer.concat(stdout));
-      const tail = stderr.trim().split("\n").slice(-ERROR_TAIL_LINES).join("\n");
+      const tail = stderr
+        .trim()
+        .split("\n")
+        .slice(-ERROR_TAIL_LINES)
+        .join("\n");
       reject(new Error(`${command} failed (${code ?? killedBy}):\n${tail}`));
     });
   });
 }
 
 export function ffmpeg(args: string[], options?: RunOptions): Promise<Buffer> {
-  return run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], options);
+  return run(
+    "ffmpeg",
+    ["-hide_banner", "-loglevel", "error", "-y", ...args],
+    options,
+  );
 }
 
 /** The `file:` prefix keeps names such as `a:b.mp4` or `-x.mp4` from being read as protocols or options. */

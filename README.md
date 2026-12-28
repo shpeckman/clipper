@@ -45,12 +45,12 @@ Needs `jq`, and [`gum`](https://github.com/charmbracelet/gum) for the prompts. I
 
 ## Tools
 
-| Tool | Does |
-|---|---|
-| `video_probe` | Shows duration, tracks, subtitles and chapters |
-| `video_transcript` | Reads or searches timestamped speech: embedded subtitles, else a subtitle file beside the video, else whisper |
-| `video_frames` | Shows up to 48 frames of a range, each stamped with its time; `sampling: "scenes"` shows the start of each shot |
-| `video_clip` | Cuts a range into a new file and shows its first and last frame |
+| Tool               | Does                                                                                                            |
+|--------------------|-----------------------------------------------------------------------------------------------------------------|
+| `video_probe`      | Shows duration, tracks, subtitles and chapters                                                                  |
+| `video_transcript` | Reads or searches timestamped speech: embedded subtitles, else a subtitle file beside the video, else whisper   |
+| `video_frames`     | Shows up to 48 frames of a range, each stamped with its time; `sampling: "scenes"` shows the start of each shot |
+| `video_clip`       | Cuts a range into a new file and shows its first and last frame                                                 |
 
 ## Clips
 

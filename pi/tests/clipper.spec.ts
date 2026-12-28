@@ -11,7 +11,8 @@ process.env.XDG_CACHE_HOME = join(folder, "cache");
 process.env.CLIPPER_WHISPER_MODEL = join(folder, "ggml-tiny.bin");
 
 const { cutClip } = await import("../lib/clip");
-const { contactSheets, evenTimes, gridFor, sceneTimes, thin } = await import("../lib/frames");
+const { contactSheets, evenTimes, gridFor, sceneTimes, thin } =
+  await import("../lib/frames");
 const { probe } = await import("../lib/probe");
 const { ffmpeg } = await import("../lib/process");
 const { formatTime, parseTime, resolveRange } = await import("../lib/time");
@@ -26,20 +27,44 @@ type Color = "red" | "green" | "blue";
 
 async function colorAt(path: string, time?: number): Promise<Color> {
   const pixel = await ffmpeg([
-    ...(time === undefined ? [] : ["-ss", String(time)]), "-i", `file:${path}`, "-frames:v", "1", "-vf", "scale=1:1",
-    "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ...(time === undefined ? [] : ["-ss", String(time)]),
+    "-i",
+    `file:${path}`,
+    "-frames:v",
+    "1",
+    "-vf",
+    "scale=1:1",
+    "-pix_fmt",
+    "rgb24",
+    "-f",
+    "rawvideo",
+    "-",
   ]);
-  return (["red", "green", "blue"] as const)[[...pixel].indexOf(Math.max(...pixel))]!;
+  return (["red", "green", "blue"] as const)[
+    [...pixel].indexOf(Math.max(...pixel))
+  ]!;
 }
 
 /** The color of every frame. */
 async function frameColors(path: string): Promise<Color[]> {
   const pixels = await ffmpeg([
-    "-i", `file:${path}`, "-vf", "scale=1:1", "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    "-i",
+    `file:${path}`,
+    "-vf",
+    "scale=1:1",
+    "-fps_mode",
+    "passthrough",
+    "-pix_fmt",
+    "rgb24",
+    "-f",
+    "rawvideo",
+    "-",
   ]);
   return Array.from({ length: pixels.length / 3 }, (_, i) => {
     const pixel = [...pixels.subarray(i * 3, i * 3 + 3)];
-    return (["red", "green", "blue"] as const)[pixel.indexOf(Math.max(...pixel))]!;
+    return (["red", "green", "blue"] as const)[
+      pixel.indexOf(Math.max(...pixel))
+    ]!;
   });
 }
 
@@ -50,12 +75,40 @@ async function sheetColor(jpeg: Buffer): Promise<Color> {
 }
 
 beforeAll(async () => {
-  const color = (name: string) => ["-f", "lavfi", "-i", `color=${name}:s=640x360:r=25:d=2`];
-  const encode = ["-c:v", "libx264", "-g", "1000", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac"];
+  const color = (name: string) => [
+    "-f",
+    "lavfi",
+    "-i",
+    `color=${name}:s=640x360:r=25:d=2`,
+  ];
+  const encode = [
+    "-c:v",
+    "libx264",
+    "-g",
+    "1000",
+    "-sc_threshold",
+    "0",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac",
+  ];
   await ffmpeg([
-    ...color("red"), ...color("lime"), ...color("blue"),
-    "-f", "lavfi", "-i", "sine=d=6",
-    "-filter_complex", "[0][1][2]concat=n=3[v]", "-map", "[v]", "-map", "3:a", ...encode, `file:${mp4}`,
+    ...color("red"),
+    ...color("lime"),
+    ...color("blue"),
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=d=6",
+    "-filter_complex",
+    "[0][1][2]concat=n=3[v]",
+    "-map",
+    "[v]",
+    "-map",
+    "3:a",
+    ...encode,
+    `file:${mp4}`,
   ]);
   await ffmpeg(["-i", `file:${mp4}`, "-c", "copy", ts]);
 });
@@ -80,19 +133,39 @@ test("sampling includes both ends", () => {
 });
 
 test("sheets stay within pi's image limit", () => {
-  for (const [width, height] of [[1920, 1080], [1080, 1920], [3840, 1600]] as const)
+  for (const [width, height] of [
+    [1920, 1080],
+    [1080, 1920],
+    [3840, 1600],
+  ] as const)
     for (let count = 1; count <= 16; count++) {
-      const track = { codec: "h264", width, height, aspect: width / height, fps: 25, hdr: false, lead: 0 };
+      const track = {
+        codec: "h264",
+        width,
+        height,
+        aspect: width / height,
+        fps: 25,
+        hdr: false,
+        lead: 0,
+      };
       const grid = gridFor(count, track);
       expect(grid.columns * grid.width).toBeLessThanOrEqual(2000);
-      expect(Math.ceil(count / grid.columns) * grid.height).toBeLessThanOrEqual(2000);
+      expect(Math.ceil(count / grid.columns) * grid.height).toBeLessThanOrEqual(
+        2000,
+      );
     }
 });
 
 for (const path of [mp4, ts]) {
   test(`frames show the requested time: ${path.slice(-3)}`, async () => {
     const media = await probe(path);
-    for (const [time, color] of [[0, "red"], [1.96, "red"], [2, "green"], [3.96, "green"], [4, "blue"]] as const) {
+    for (const [time, color] of [
+      [0, "red"],
+      [1.96, "red"],
+      [2, "green"],
+      [3.96, "green"],
+      [4, "blue"],
+    ] as const) {
       const [sheet] = await contactSheets(media, [time]);
       expect([time, await sheetColor(sheet!.jpeg)]).toEqual([time, color]);
     }
@@ -121,11 +194,29 @@ for (const path of [mp4, ts]) {
 test("MPEG-TS stays exact far into the file", async () => {
   const long = join(folder, "long.ts");
   await ffmpeg([
-    "-f", "lavfi", "-i", "color=red:s=320x180:r=25:d=37", "-f", "lavfi", "-i", "color=lime:s=320x180:r=25:d=3",
-    "-filter_complex", "[0][1]concat=n=2", "-c:v", "libx264", "-g", "250", "-sc_threshold", "0", long,
+    "-f",
+    "lavfi",
+    "-i",
+    "color=red:s=320x180:r=25:d=37",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=lime:s=320x180:r=25:d=3",
+    "-filter_complex",
+    "[0][1]concat=n=2",
+    "-c:v",
+    "libx264",
+    "-g",
+    "250",
+    "-sc_threshold",
+    "0",
+    long,
   ]);
   const media = await probe(long);
-  const sheets = [await contactSheets(media, [36.96]), await contactSheets(media, [37])];
+  const sheets = [
+    await contactSheets(media, [36.96]),
+    await contactSheets(media, [37]),
+  ];
   expect(await sheetColor(sheets[0]![0]!.jpeg)).toBe("red");
   expect(await sheetColor(sheets[1]![0]!.jpeg)).toBe("green");
   const output = await cutClip(media, { start: 37, end: 39 }, "exact");
@@ -137,30 +228,69 @@ test("MPEG-TS stays exact far into the file", async () => {
 test("frames and clips share one timeline when the audio starts first", async () => {
   const late = join(folder, "late.ts");
   await ffmpeg([
-    "-f", "lavfi", "-i", "sine=d=6", "-itsoffset", "1", "-i", `file:${mp4}`,
-    "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-c:a", "aac", late,
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=d=6",
+    "-itsoffset",
+    "1",
+    "-i",
+    `file:${mp4}`,
+    "-map",
+    "0:a",
+    "-map",
+    "1:v",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    late,
   ]);
   const media = await probe(late);
-  expect((await sceneTimes(media, { start: 0, end: 7 })).map(Math.round)).toEqual([0, 3, 5]);
+  expect(
+    (await sceneTimes(media, { start: 0, end: 7 })).map(Math.round),
+  ).toEqual([0, 3, 5]);
   const [before] = await contactSheets(media, [2.9]);
   const [after] = await contactSheets(media, [3.1]);
-  expect([await sheetColor(before!.jpeg), await sheetColor(after!.jpeg)]).toEqual(["red", "green"]);
+  expect([
+    await sheetColor(before!.jpeg),
+    await sheetColor(after!.jpeg),
+  ]).toEqual(["red", "green"]);
   const output = await cutClip(media, { start: 3.1, end: 4.9 }, "exact");
-  expect([await colorAt(output, 0), await colorAt(output, 1.7)]).toEqual(["green", "green"]);
+  expect([await colorAt(output, 0), await colorAt(output, 1.7)]).toEqual([
+    "green",
+    "green",
+  ]);
 });
 
 for (const extension of ["mp4", "ts"])
   test(`cuts at times shown in milliseconds keep every frame: ${extension}`, async () => {
     // At 30 fps frame 167 is at 5.56667 s, shown as 5.567; frame 200 is at 6.66667 s, shown as 6.667.
     const source = join(folder, `thirty.${extension}`);
-    const color = (name: string, frames: number) =>
-      ["-f", "lavfi", "-i", `color=${name}:s=320x180:r=30:d=${frames / 30}`];
+    const color = (name: string, frames: number) => [
+      "-f",
+      "lavfi",
+      "-i",
+      `color=${name}:s=320x180:r=30:d=${frames / 30}`,
+    ];
     await ffmpeg([
-      ...color("red", 167), ...color("lime", 33), ...color("blue", 40), "-filter_complex", "[0][1][2]concat=n=3",
-      "-c:v", "libx264", "-g", "1000", "-sc_threshold", "0", source,
+      ...color("red", 167),
+      ...color("lime", 33),
+      ...color("blue", 40),
+      "-filter_complex",
+      "[0][1][2]concat=n=3",
+      "-c:v",
+      "libx264",
+      "-g",
+      "1000",
+      "-sc_threshold",
+      "0",
+      source,
     ]);
     const media = await probe(source);
-    const shown = (await sceneTimes(media, { start: 0, end: 8 })).map(formatTime);
+    const shown = (await sceneTimes(media, { start: 0, end: 8 })).map(
+      formatTime,
+    );
     expect(shown).toEqual(["0:00:00.000", "0:00:05.567", "0:00:06.667"]);
     for (const [start, end, expected, frames] of [
       [shown[1], shown[2], "green", 33],
@@ -168,8 +298,12 @@ for (const extension of ["mp4", "ts"])
       // The start is exact here and only the end is rounded.
       ["0:00:02.000", shown[1], "red", 107],
     ] as const) {
-      const output = await cutClip(media, resolveRange(start, end, media.duration), "exact",
-        join(folder, `thirty-${extension}-${frames}.mp4`));
+      const output = await cutClip(
+        media,
+        resolveRange(start, end, media.duration),
+        "exact",
+        join(folder, `thirty-${extension}-${frames}.mp4`),
+      );
       expect(await frameColors(output)).toEqual(Array(frames).fill(expected));
     }
     const [sheet] = await contactSheets(media, [parseTime(shown[1]!)]);
@@ -177,7 +311,10 @@ for (const extension of ["mp4", "ts"])
   });
 
 test("many frames split into sheets", async () => {
-  const sheets = await contactSheets(await probe(mp4), evenTimes({ start: 0, end: 5 }, 20));
+  const sheets = await contactSheets(
+    await probe(mp4),
+    evenTimes({ start: 0, end: 5 }, 20),
+  );
   expect(sheets.map((sheet) => sheet.times.length)).toEqual([16, 4]);
 });
 
@@ -185,17 +322,30 @@ test("clips never overwrite and leave no partial files", async () => {
   const media = await probe(mp4);
   const output = await cutClip(media, { start: 0, end: 1 }, "copy");
   expect(output).toBe(join(folder, "a: sample's_0-00-00.000_0-00-01.000.mp4"));
-  expect(cutClip(media, { start: 0, end: 1 }, "copy")).rejects.toThrow("already exists");
+  expect(cutClip(media, { start: 0, end: 1 }, "copy")).rejects.toThrow(
+    "already exists",
+  );
   await expect(
-    cutClip(media, { start: 0, end: 6 }, "exact", join(folder, "aborted.mp4"), AbortSignal.abort()),
+    cutClip(
+      media,
+      { start: 0, end: 6 },
+      "exact",
+      join(folder, "aborted.mp4"),
+      AbortSignal.abort(),
+    ),
   ).rejects.toThrow();
   const names = await readdir(folder);
-  expect(names.filter((name) => name.startsWith(".clipper-") || name === "aborted.mp4")).toEqual([]);
+  expect(
+    names.filter(
+      (name) => name.startsWith(".clipper-") || name === "aborted.mp4",
+    ),
+  ).toEqual([]);
 });
 
 test("exact clips get an extension they can have", async () => {
   const media = await probe(mp4);
-  const cut = (name: string) => cutClip(media, { start: 0, end: 0.2 }, "exact", join(folder, name));
+  const cut = (name: string) =>
+    cutClip(media, { start: 0, end: 0.2 }, "exact", join(folder, name));
   expect(await cut("named.webm")).toBe(join(folder, "named.mp4"));
   expect((await probe(join(folder, "named.mp4"))).video).toBeDefined();
   expect(await cut("take 5.30")).toBe(join(folder, "take 5.30.mp4"));
@@ -207,34 +357,76 @@ test("exact clips get an extension they can have", async () => {
 test("odd-sized HDR video keeps ten bits", async () => {
   const source = join(folder, "hdr.mkv");
   await ffmpeg([
-    "-f", "lavfi", "-i", "testsrc2=s=321x241:r=25:d=1", "-vf",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=s=321x241:r=25:d=1",
+    "-vf",
     "format=yuv444p10le,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc",
-    "-c:v", "ffv1", "-color_trc", "smpte2084", source,
+    "-c:v",
+    "ffv1",
+    "-color_trc",
+    "smpte2084",
+    source,
   ]);
   const media = await probe(source);
   expect(media.video!.hdr).toBe(true);
-  const clip = await probe(await cutClip(media, { start: 0, end: 0.5 }, "exact"));
-  expect(clip.video).toMatchObject({ codec: "hevc", width: 320, height: 240, hdr: true });
+  const clip = await probe(
+    await cutClip(media, { start: 0, end: 0.5 }, "exact"),
+  );
+  expect(clip.video).toMatchObject({
+    codec: "hevc",
+    width: 320,
+    height: 240,
+    hdr: true,
+  });
 });
 
 test("WebVTT parses", () => {
-  expect(parseWebVtt("WEBVTT\n\n1\n00:01.000 --> 00:02.500 align:start\n<i>Hi</i> &amp;\nbye\n\n")).toEqual([
-    { start: 1, end: 2.5, text: "Hi & bye" },
-  ]);
+  expect(
+    parseWebVtt(
+      "WEBVTT\n\n1\n00:01.000 --> 00:02.500 align:start\n<i>Hi</i> &amp;\nbye\n\n",
+    ),
+  ).toEqual([{ start: 1, end: 2.5, text: "Hi & bye" }]);
 });
 
 // [text, time in seconds], as whisper.cpp gives them for its own speech sample.
 const segment = (tokens: [string, number][]) => ({
   text: tokens.map(([text]) => text).join(""),
-  tokens: tokens.map(([text, time]) => ({ text, offsets: { to: 0 }, t_dtw: Math.round(time * 100) })),
+  tokens: tokens.map(([text, time]) => ({
+    text,
+    offsets: { to: 0 },
+    t_dtw: Math.round(time * 100),
+  })),
 });
 
 test("whisper words become cues split at pauses and sentences", () => {
   const cues = whisperCues([
-    segment([["[_BEG_]", -0.01], [" And", 2.5], [" so", 2.86], [" fellow", 3.54], [" Americ", 4], ["ans", 4.12], [",", 5.32], [" ask", 5.78], [" not", 6.3]]),
-    segment([[" what", 7.56], [" you", 7.8], [" can", 8], [".", 8.4], [" Go", 8.3], [".", 8.5]]),
+    segment([
+      ["[_BEG_]", -0.01],
+      [" And", 2.5],
+      [" so", 2.86],
+      [" fellow", 3.54],
+      [" Americ", 4],
+      ["ans", 4.12],
+      [",", 5.32],
+      [" ask", 5.78],
+      [" not", 6.3],
+    ]),
+    segment([
+      [" what", 7.56],
+      [" you", 7.8],
+      [" can", 8],
+      [".", 8.4],
+      [" Go", 8.3],
+      [".", 8.5],
+    ]),
   ]);
-  const rounded = cues.map(({ start, end, text }) => [Number(start.toFixed(2)), Number(end.toFixed(2)), text]);
+  const rounded = cues.map(({ start, end, text }) => [
+    Number(start.toFixed(2)),
+    Number(end.toFixed(2)),
+    text,
+  ]);
   expect(rounded).toEqual([
     [2, 4.52, "And so fellow Americans,"],
     [5.28, 6.7, "ask not"],
@@ -244,8 +436,13 @@ test("whisper words become cues split at pauses and sentences", () => {
 });
 
 test("whisper text with split characters comes from the segment", () => {
-  const broken = segment([["\uFFFD", 1], ["\uFFFD", 3]]);
-  expect(whisperCues([{ ...broken, text: "語" }])).toEqual([{ start: 0.5, end: 3.4, text: "語" }]);
+  const broken = segment([
+    ["\uFFFD", 1],
+    ["\uFFFD", 3],
+  ]);
+  expect(whisperCues([{ ...broken, text: "語" }])).toEqual([
+    { start: 0.5, end: 3.4, text: "語" },
+  ]);
 });
 
 test("alignment data is known for standard models", () => {
@@ -255,18 +452,46 @@ test("alignment data is known for standard models", () => {
 });
 
 test("search finds phrases over several short cues", () => {
-  const cue = (start: number, text: string) => ({ start, end: start + 2, text });
-  const near = [cue(0, "ask"), cue(2, "not what"), cue(4, "your country"), cue(6, "x"), cue(8, "y")];
-  expect(search(near, "ask not what your country").map((group) => group.length)).toEqual([4]);
-  expect(search([cue(0, "ask"), cue(30, "country")], "ask country")).toEqual([]);
+  const cue = (start: number, text: string) => ({
+    start,
+    end: start + 2,
+    text,
+  });
+  const near = [
+    cue(0, "ask"),
+    cue(2, "not what"),
+    cue(4, "your country"),
+    cue(6, "x"),
+    cue(8, "y"),
+  ];
+  expect(
+    search(near, "ask not what your country").map((group) => group.length),
+  ).toEqual([4]);
+  expect(search([cue(0, "ask"), cue(30, "country")], "ask country")).toEqual(
+    [],
+  );
 });
 
 test("search spans neighbouring cues and merges close matches", () => {
-  const cues = ["intro", "then the demo", "crashes badly", "a", "b", "c", "the demo's crash", "end"].map(
-    (text, i) => ({ start: i, end: i + 1, text }),
-  );
-  expect(search(cues, "Demo crashes").map((group) => group.map((cue) => cue.start))).toEqual([[0, 1, 2, 3]]);
-  expect(search(cues, "the").map((group) => group.map((cue) => cue.start))).toEqual([[0, 1, 2], [5, 6, 7]]);
+  const cues = [
+    "intro",
+    "then the demo",
+    "crashes badly",
+    "a",
+    "b",
+    "c",
+    "the demo's crash",
+    "end",
+  ].map((text, i) => ({ start: i, end: i + 1, text }));
+  expect(
+    search(cues, "Demo crashes").map((group) => group.map((cue) => cue.start)),
+  ).toEqual([[0, 1, 2, 3]]);
+  expect(
+    search(cues, "the").map((group) => group.map((cue) => cue.start)),
+  ).toEqual([
+    [0, 1, 2],
+    [5, 6, 7],
+  ]);
   expect(search(cues, "missing")).toEqual([]);
 });
 
@@ -279,7 +504,19 @@ test("subtitles are read from the file beside the video, then from inside it", a
     cues: [{ start: 2, end: 4, text: "It is green" }],
   });
   const mkv = join(folder, "embedded.mkv");
-  await ffmpeg(["-i", `file:${mp4}`, "-i", subtitle, "-map", "0", "-map", "1", "-c", "copy", mkv]);
+  await ffmpeg([
+    "-i",
+    `file:${mp4}`,
+    "-i",
+    subtitle,
+    "-map",
+    "0",
+    "-map",
+    "1",
+    "-c",
+    "copy",
+    mkv,
+  ]);
   const embedded = await transcript(await probe(mkv), { source: "subtitles" });
   expect(embedded.source).toStartWith("embedded subtitles #0");
   expect(embedded.cues).toEqual(beside.cues);
@@ -304,9 +541,16 @@ echo '{"transcription":[{"offsets":{"from":1000,"to":2000},"text":" hello","toke
   const steps: string[] = [];
   const media = await probe(mp4);
   try {
-    const { cues } = await transcript(media, { source: "whisper", onProgress: (step) => steps.push(step) });
+    const { cues } = await transcript(media, {
+      source: "whisper",
+      onProgress: (step) => steps.push(step),
+    });
     expect(cues.map((cue) => cue.text)).toEqual(["hello"]);
-    expect(steps).toEqual(["Extracting audio", "Transcribing", "Transcribing on the CPU"]);
+    expect(steps).toEqual([
+      "Extracting audio",
+      "Transcribing",
+      "Transcribing on the CPU",
+    ]);
     // Stopping the first run must not start the second.
     steps.length = 0;
     const stop = new AbortController();
@@ -314,7 +558,13 @@ echo '{"transcription":[{"offsets":{"from":1000,"to":2000},"text":" hello","toke
       steps.push(step);
       if (step === "Transcribing") stop.abort();
     };
-    await expect(transcript(await probe(ts), { source: "whisper", signal: stop.signal, onProgress })).rejects.toThrow();
+    await expect(
+      transcript(await probe(ts), {
+        source: "whisper",
+        signal: stop.signal,
+        onProgress,
+      }),
+    ).rejects.toThrow();
     expect(steps).toEqual(["Extracting audio", "Transcribing"]);
   } finally {
     process.env.PATH = path;
