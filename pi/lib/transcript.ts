@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { availableParallelism, homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 
 import type { Media } from "./probe";
@@ -26,6 +26,8 @@ const SUBTITLE_EXTENSIONS = new Set([".srt", ".vtt", ".ass", ".ssa"]);
 
 const CACHE_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "clipper");
 const DEFAULT_MODEL = join(CACHE_DIR, "models", "ggml-large-v3-turbo-q5_0.bin");
+// Whisper gains nothing from the second thread of a core.
+const CPU_THREADS = Math.max(1, Math.floor(availableParallelism() / 2));
 const MODEL_URL =
   "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin";
 
@@ -110,21 +112,28 @@ async function transcribe(
         "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audio],
       { signal },
     );
-    onProgress?.("Transcribing");
     // Default word times are often a second off. Alignment (DTW) fixes that, without flash attention.
     const preset = dtwPreset(basename(model));
-    await run(
-      "whisper-cli",
-      ["-m", model, "-f", audio, "-l", "auto", ...(preset ? ["-dtw", preset, "-nfa"] : []),
-        "-ojf", "-of", result, "-pp"],
-      {
-        signal,
-        onStderr: (text) => {
-          const percent = /progress\s*=\s*(\d+)%/.exec(text)?.[1];
-          if (percent) onProgress?.(`Transcribing ${percent}%`);
+    const whisper = (step: string, extra: string[]) => {
+      onProgress?.(step);
+      return run(
+        "whisper-cli",
+        ["-m", model, "-f", audio, "-l", "auto", ...(preset ? ["-dtw", preset, "-nfa"] : []),
+          "-ojf", "-of", result, "-pp", ...extra],
+        {
+          signal,
+          onStderr: (text) => {
+            const percent = /progress\s*=\s*(\d+)%/.exec(text)?.[1];
+            if (percent) onProgress?.(`${step} ${percent}%`);
+          },
         },
-      },
-    );
+      );
+    };
+    // Whisper aborts when the GPU has too little free memory, as beside a local language model.
+    await whisper("Transcribing", []).catch((error) => {
+      if (signal?.aborted) throw error;
+      return whisper("Transcribing on the CPU", ["-ng", "-t", String(CPU_THREADS)]);
+    });
     const { transcription } = JSON.parse(await readFile(`${result}.json`, "utf8"));
     return whisperCues(transcription);
   } finally {
