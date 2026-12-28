@@ -1,0 +1,26 @@
+{
+  "name": "clipper",
+  "version": "0.1.0",
+  "description": "Pi agent tools that view and search local videos and cut the wanted parts into clips",
+  "author": "shpeckman",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./pi/extensions/index.ts"
+    ],
+    "prompts": [
+      "./pi/commands/*.md"
+    ]
+  },
+  "scripts": {
+    "test": "bun test pi/tests"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  }
+}

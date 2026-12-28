@@ -1,0 +1,95 @@
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { copyFile, mkdir, rm, stat } from "node:fs/promises";
+import { basename, dirname, extname, join } from "node:path";
+
+import type { Media } from "./probe";
+import { ffmpeg, fileUrl } from "./process";
+import { seekTo } from "./seek";
+import { formatTime, type Range } from "./time";
+
+export type ClipMode = "exact" | "copy";
+
+const VIDEO_ENCODERS = {
+  sdr: ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p"],
+  hdr: ["-c:v", "libx265", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p10le",
+    "-tag:v", "hvc1", "-x265-params", "log-level=error"],
+};
+
+// Containers that hold the encoders' output, with their muxer options.
+const EXACT_CONTAINERS: Record<string, string[]> = {
+  ".mp4": ["-movflags", "+faststart"],
+  ".mov": ["-movflags", "+faststart"],
+  ".mkv": [],
+};
+
+type Plan = { extension: string; args: (extension: string) => string[] };
+
+const PLANS: Record<ClipMode, (media: Media) => Plan> = {
+  exact: ({ video }) => ({
+    extension: ".mp4",
+    args: (extension) => {
+      const container = EXACT_CONTAINERS[extension];
+      if (!container)
+        throw new Error(
+          `Exact clips need ${Object.keys(EXACT_CONTAINERS).join(", ")}, not "${extension}".`,
+        );
+      return [
+        "-map", "0:V:0?", "-map", "0:a?",
+        // 4:2:0 needs even dimensions.
+        ...(video
+          ? ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", ...VIDEO_ENCODERS[video.hdr ? "hdr" : "sdr"]]
+          : []),
+        "-c:a", "aac", "-b:a", "192k", ...container,
+      ];
+    },
+  }),
+  copy: ({ path }) => ({
+    extension: extname(path),
+    args: () => [
+      "-map", "0:V:0?", "-map", "0:a?", "-map", "0:s?", "-c", "copy",
+      "-avoid_negative_ts", "make_zero",
+    ],
+  }),
+};
+
+function defaultOutput(path: string, { start, end }: Range, extension: string): string {
+  const stamp = (time: number) => formatTime(time).replaceAll(":", "-");
+  const stem = basename(path, extname(path));
+  return join(dirname(path), `${stem}_${stamp(start)}_${stamp(end)}${extension}`);
+}
+
+/** Cuts the range into a new file and returns its path. Never overwrites a file. */
+export async function cutClip(
+  media: Media,
+  range: Range,
+  mode: ClipMode,
+  requestedOutput?: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const plan = PLANS[mode](media);
+  const output = requestedOutput ?? defaultOutput(media.path, range, plan.extension);
+  const extension = extname(output).toLowerCase();
+  const args = plan.args(extension);
+  if (await stat(output).catch(() => undefined)) throw new Error(`File already exists: ${output}`);
+
+  // Copied streams can only start at a keyframe, so discarding decoded frames is for exact clips.
+  const { from, skip } =
+    mode === "exact" ? seekTo(media, range.start, 0) : { from: range.start, skip: 0 };
+  await mkdir(dirname(output), { recursive: true });
+  const partial = join(dirname(output), `.clipper-${randomUUID()}${extension}`);
+  try {
+    await ffmpeg(
+      ["-ss", from.toFixed(6), "-i", fileUrl(media.path),
+        ...(skip > 0 ? ["-ss", skip.toFixed(6)] : []),
+        // An output option: as an input option it counts from the first decoded frame.
+        "-t", (range.end - range.start).toFixed(6), ...args, fileUrl(partial)],
+      { signal },
+    );
+    // COPYFILE_EXCL fails when the name was taken meanwhile; FICLONE makes it free where supported.
+    await copyFile(partial, output, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+  } finally {
+    await rm(partial, { force: true });
+  }
+  return output;
+}

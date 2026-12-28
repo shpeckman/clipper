@@ -1,0 +1,9 @@
+# clipper: notes for agents
+
+- Pi extension in `pi/extensions/index.ts` (tool definitions and output text), logic in `pi/lib`, `/clip` prompt in `pi/commands/clip.md`.
+- Tests: `bun test pi/tests`. They need ffmpeg with libx264 and libx265, not whisper or Pi. `pi/lib` must not import Pi packages, which do not resolve outside Pi.
+- Every time is in seconds from the start of the file (the container, not the video track). All reads go through `seekTo` in `pi/lib/seek.ts`.
+- ffmpeg traps the code works around, each with a test:
+  - MPEG-TS and MPEG-PS have no keyframe index, so an input `-ss` can land after the target: open earlier and discard.
+  - For those formats ffmpeg counts from the start of the tracks it reads, not of the file: `lead` in `pi/lib/probe.ts`.
+  - `-t` before `-i` counts from the first decoded frame: use it as an output option.
