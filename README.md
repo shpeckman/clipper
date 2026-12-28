@@ -55,7 +55,7 @@ Needs `jq`, and [`gum`](https://github.com/charmbracelet/gum) for the prompts. I
 ## Clips
 
 - Saved beside the video, named after it and the times, unless you give a name. Existing files are never overwritten.
-- `exact` (default) re-encodes and cuts on the exact frame, to `.mp4`, `.mov` or `.mkv`. HDR video stays HDR (HEVC).
+- `exact` (default) re-encodes and cuts on the exact frame, to `.mp4`, `.mov` or `.mkv`; any other extension becomes `.mp4`. HDR video stays HDR (HEVC).
 - `copy` is fast and lossless, but can start or end seconds off.
 - `exact` clips hold picture and sound; subtitles are left out.
 

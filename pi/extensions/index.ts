@@ -173,7 +173,7 @@ export default function clipper(pi: ExtensionAPI) {
         "exact (default) re-encodes and cuts on the exact frame; copy is fast and lossless but can start or end seconds off",
       ),
       output: Type.Optional(
-        Type.String({ description: "New file; default: beside the video, named after it and the times" }),
+        Type.String({ description: "New file; default: beside the video, named after it and the times. Exact clips are .mp4, .mov or .mkv; other extensions become .mp4" }),
       ),
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

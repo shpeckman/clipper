@@ -185,12 +185,22 @@ test("clips never overwrite and leave no partial files", async () => {
   const output = await cutClip(media, { start: 0, end: 1 }, "copy");
   expect(output).toBe(join(folder, "a: sample's_0-00-00.000_0-00-01.000.mp4"));
   expect(cutClip(media, { start: 0, end: 1 }, "copy")).rejects.toThrow("already exists");
-  expect(cutClip(media, { start: 0, end: 1 }, "exact", join(folder, "x.webm"))).rejects.toThrow(".mp4, .mov, .mkv");
   await expect(
     cutClip(media, { start: 0, end: 6 }, "exact", join(folder, "aborted.mp4"), AbortSignal.abort()),
   ).rejects.toThrow();
   const names = await readdir(folder);
   expect(names.filter((name) => name.startsWith(".clipper-") || name === "aborted.mp4")).toEqual([]);
+});
+
+test("exact clips get an extension they can have", async () => {
+  const media = await probe(mp4);
+  const cut = (name: string) => cutClip(media, { start: 0, end: 0.2 }, "exact", join(folder, name));
+  expect(await cut("named.webm")).toBe(join(folder, "named.mp4"));
+  expect((await probe(join(folder, "named.mp4"))).video).toBeDefined();
+  expect(await cut("take 5.30")).toBe(join(folder, "take 5.30.mp4"));
+  expect(await cut("kept.MKV")).toBe(join(folder, "kept.MKV"));
+  // The name that is really used must be free.
+  await expect(cut("named.avi")).rejects.toThrow("already exists");
 });
 
 test("odd-sized HDR video keeps ten bits", async () => {
