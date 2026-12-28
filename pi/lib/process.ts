@@ -36,11 +36,11 @@ export function run(
           : error;
     });
     // "close" follows "error" too, so callers clean up only after the program is gone.
-    child.on("close", (code) => {
+    child.on("close", (code, killedBy) => {
       if (failure) return reject(failure);
       if (code === 0) return resolve(Buffer.concat(stdout));
       const tail = stderr.trim().split("\n").slice(-ERROR_TAIL_LINES).join("\n");
-      reject(new Error(`${command} failed (${code}):\n${tail}`));
+      reject(new Error(`${command} failed (${code ?? killedBy}):\n${tail}`));
     });
   });
 }

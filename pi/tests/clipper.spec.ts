@@ -1,13 +1,14 @@
 // Run with `bun test pi/tests`. Needs ffmpeg with libx264. The sample video is red, green, then
 // blue for two seconds each with a single keyframe, so a frame's color tells its time.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const folder = await mkdtemp(join(tmpdir(), "clipper-test-"));
 // Read when transcript.ts loads, so it is set before the import.
 process.env.XDG_CACHE_HOME = join(folder, "cache");
+process.env.CLIPPER_WHISPER_MODEL = join(folder, "ggml-tiny.bin");
 
 const { cutClip } = await import("../lib/clip");
 const { contactSheets, evenTimes, gridFor, sceneTimes, thin } = await import("../lib/frames");
@@ -282,4 +283,40 @@ test("subtitles are read from the file beside the video, then from inside it", a
   const embedded = await transcript(await probe(mkv), { source: "subtitles" });
   expect(embedded.source).toStartWith("embedded subtitles #0");
   expect(embedded.cues).toEqual(beside.cues);
+});
+
+test("speech is transcribed on the CPU when the GPU run dies", async () => {
+  const bin = join(folder, "bin");
+  await mkdir(bin);
+  await writeFile(process.env.CLIPPER_WHISPER_MODEL!, "");
+  // Stands in for whisper-cli: aborts unless it is told to stay off the GPU.
+  await writeFile(
+    join(bin, "whisper-cli"),
+    `#!/bin/sh
+case " $* " in *" -ng "*) ;; *) kill -ABRT $$ ;; esac
+while [ "$1" != -of ]; do shift; done
+echo '{"transcription":[{"offsets":{"from":1000,"to":2000},"text":" hello","tokens":[{"text":" hello","t_dtw":150}]}]}' > "$2.json"
+`,
+    { mode: 0o755 },
+  );
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  const steps: string[] = [];
+  const media = await probe(mp4);
+  try {
+    const { cues } = await transcript(media, { source: "whisper", onProgress: (step) => steps.push(step) });
+    expect(cues.map((cue) => cue.text)).toEqual(["hello"]);
+    expect(steps).toEqual(["Extracting audio", "Transcribing", "Transcribing on the CPU"]);
+    // Stopping the first run must not start the second.
+    steps.length = 0;
+    const stop = new AbortController();
+    const onProgress = (step: string) => {
+      steps.push(step);
+      if (step === "Transcribing") stop.abort();
+    };
+    await expect(transcript(await probe(ts), { source: "whisper", signal: stop.signal, onProgress })).rejects.toThrow();
+    expect(steps).toEqual(["Extracting audio", "Transcribing"]);
+  } finally {
+    process.env.PATH = path;
+  }
 });
